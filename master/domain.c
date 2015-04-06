@@ -45,7 +45,6 @@
 void ec_domain_clear_data(ec_domain_t *);
 int ec_domain_add_datagram_pair(ec_domain_t *, uint32_t, size_t, uint8_t *,
         const unsigned int []);
-int shall_count(const ec_fmmu_config_t *, const ec_fmmu_config_t *);
 #if EC_MAX_NUM_DEVICES > 1
 int data_changed(uint8_t *, const ec_datagram_t *, size_t, size_t);
 #endif
@@ -78,7 +77,10 @@ void ec_domain_init(
     domain->working_counter_changes = 0;
     domain->redundancy_active = 0;
     domain->notify_jiffies = 0;
+
+    /* Used by ec_domain_add_fmmu_config */
     memset(domain->offset_used, 0, sizeof(domain->offset_used));
+    domain->sc_in_work = 0;
 }
 
 /****************************************************************************/
@@ -134,9 +136,9 @@ void ec_domain_add_fmmu_config(
     fmmu_data_size = ec_pdo_list_total_size(
         &sc->sync_configs[fmmu->sync_index].pdos);
 
-    if (sc->allow_overlapping_pdos && sc->used_fmmus) {
+    if (sc->allow_overlapping_pdos && (sc == domain->sc_in_work)) {
         // If we permit overlapped PDOs, and we already have an allocated FMMU
-        // for this slave, alocate the subsequent FMMU offsets by direction
+        // for this slave, allocate the subsequent FMMU offsets by direction
         logical_domain_offset = domain->offset_used[fmmu->dir];
     } else {
         // otherwise, allocate to the furthest extent of any allocated
@@ -147,13 +149,15 @@ void ec_domain_add_fmmu_config(
         domain->offset_used[EC_DIR_INPUT] = logical_domain_offset;
         domain->offset_used[EC_DIR_OUTPUT] = logical_domain_offset;
     }
+    domain->sc_in_work = sc;
+
     // consume the offset space for this FMMU's direction
     domain->offset_used[fmmu->dir] += fmmu_data_size;
 
     ec_fmmu_set_domain_offset_size(fmmu, logical_domain_offset, fmmu_data_size);
 
     list_add_tail(&fmmu->list, &domain->fmmu_configs);
-    
+
     // Determine domain size from furthest extent of FMMU data
     domain->data_size = max(domain->offset_used[EC_DIR_INPUT],
             domain->offset_used[EC_DIR_OUTPUT]);
@@ -211,32 +215,91 @@ int ec_domain_add_datagram_pair(
 
 /****************************************************************************/
 
-/** Domain finish helper function.
- *
- * Detects, if a slave configuration has already been taken into account for
- * a datagram's expected working counter calculation.
- *
- * Walks through the list of all FMMU configurations for the current datagram
- * and ends before the current datagram.
- *
- * \return Non-zero if slave connfig was already counted.
+/** Returns whether an FMMU intersects a datagram's logical byte range.
  */
-int shall_count(
-        const ec_fmmu_config_t *cur_fmmu, /**< Current FMMU with direction to
-                                            search for. */
-        const ec_fmmu_config_t *first_fmmu /**< Datagram's first FMMU. */
+static int fmmu_intersects(
+        const ec_fmmu_config_t *fmmu,
+        uint32_t begin,
+        uint32_t end
         )
 {
-    for (; first_fmmu != cur_fmmu;
-            first_fmmu = list_entry(first_fmmu->list.next,
-                ec_fmmu_config_t, list)) {
-        if (first_fmmu->sc == cur_fmmu->sc
-                && first_fmmu->dir == cur_fmmu->dir) {
-            return 0; // was already counted
+    return fmmu->data_size && fmmu->logical_domain_offset < end &&
+        fmmu->logical_domain_offset + fmmu->data_size > begin;
+}
+
+/****************************************************************************/
+
+/** Creates a datagram and counts each intersecting slave/direction once.
+ */
+static int emplace_datagram(
+        ec_domain_t *domain,
+        uint32_t begin,
+        uint32_t end
+        )
+{
+    unsigned int used[EC_DIR_COUNT] = {};
+    const ec_fmmu_config_t *fmmu, *previous;
+    int counted;
+
+    list_for_each_entry(fmmu, &domain->fmmu_configs, list) {
+        if (!fmmu_intersects(fmmu, begin, end)) {
+            continue;
+        }
+
+        counted = 0;
+        list_for_each_entry(previous, &domain->fmmu_configs, list) {
+            if (previous == fmmu) {
+                break;
+            }
+            if (previous->sc == fmmu->sc && previous->dir == fmmu->dir &&
+                    fmmu_intersects(previous, begin, end)) {
+                counted = 1;
+                break;
+            }
+        }
+        if (!counted) {
+            used[fmmu->dir]++;
         }
     }
 
-    return 1;
+    return ec_domain_add_datagram_pair(domain,
+            domain->logical_base_address + begin, end - begin,
+            domain->data + begin, used);
+}
+
+/****************************************************************************/
+
+/** Prefer a boundary that does not cut an FMMU, if one fits.
+ *
+ * Overlapping input/output FMMUs need not be ordered by logical offset.
+ * Repeat the scan when moving the boundary exposes another crossing FMMU.
+ * If an overlapping group cannot fit, split its data at the size limit;
+ * the FMMU mappings themselves remain unchanged.
+ */
+static uint32_t datagram_end(
+        const ec_domain_t *domain,
+        uint32_t begin
+        )
+{
+    const ec_fmmu_config_t *fmmu;
+    uint32_t limit = begin + min_t(size_t,
+            domain->data_size - begin, EC_MAX_DATA_SIZE);
+    uint32_t end = limit, previous_end;
+
+    do {
+        previous_end = end;
+        list_for_each_entry(fmmu, &domain->fmmu_configs, list) {
+            if (fmmu->logical_domain_offset < end &&
+                    fmmu->logical_domain_offset + fmmu->data_size > end) {
+                end = fmmu->logical_domain_offset;
+                if (end <= begin) {
+                    return limit;
+                }
+            }
+        }
+    } while (end != previous_end);
+
+    return end;
 }
 
 /****************************************************************************/
@@ -262,12 +325,7 @@ int ec_domain_finish(
         uint32_t base_address /**< Logical base address. */
         )
 {
-    uint32_t datagram_offset;
-    size_t datagram_size;
-    unsigned int datagram_count;
-    unsigned int datagram_used[EC_DIR_COUNT];
-    ec_fmmu_config_t *fmmu;
-    const ec_fmmu_config_t *datagram_first_fmmu = NULL;
+    uint32_t datagram_offset = 0;
     const ec_datagram_pair_t *datagram_pair;
     int ret;
 
@@ -283,101 +341,15 @@ int ec_domain_finish(
         }
     }
 
-    // Cycle through all domain FMMUs and
-    // - correct the logical base addresses
-    // - set up the datagrams to carry the process data
-    // - calculate the datagrams' expected working counters
-    datagram_offset = 0;
-    datagram_size = 0;
-    datagram_count = 0;
-    datagram_used[EC_DIR_OUTPUT] = 0;
-    datagram_used[EC_DIR_INPUT] = 0;
+    // Cover logical bytes once, including overlapping input/output mappings
+    while (datagram_offset < domain->data_size) {
+        uint32_t end = datagram_end(domain, datagram_offset);
 
-    if (!list_empty(&domain->fmmu_configs)) {
-        datagram_first_fmmu =
-            list_entry(domain->fmmu_configs.next, ec_fmmu_config_t, list);
-    }
-
-    list_for_each_entry(fmmu, &domain->fmmu_configs, list) {
-        size_t fmmu_remaining;
-
-        // If the current FMMU's data do not fit in the current datagram,
-        // allocate a new one (unless the current datagram is already empty,
-        // e.g. because the FMMU's data alone exceed the maximum datagram
-        // size; that case is handled below).
-        if (datagram_size > 0 &&
-                datagram_size + fmmu->data_size > EC_MAX_DATA_SIZE) {
-            ret = ec_domain_add_datagram_pair(domain,
-                    domain->logical_base_address + datagram_offset,
-                    datagram_size, domain->data + datagram_offset,
-                    datagram_used);
-            if (ret < 0)
-                return ret;
-
-            datagram_offset += datagram_size;
-            datagram_size = 0;
-            datagram_count++;
-            datagram_used[EC_DIR_OUTPUT] = 0;
-            datagram_used[EC_DIR_INPUT] = 0;
-            datagram_first_fmmu = fmmu;
-        }
-
-        // Increment Input/Output counter to determine datagram types
-        // and calculate expected working counters
-        if (shall_count(fmmu, datagram_first_fmmu)) {
-            datagram_used[fmmu->dir]++;
-        }
-
-        // Usually, the sync manager's data covered by this (unsplit) FMMU
-        // fits completely into the (possibly just started) datagram. If it
-        // alone exceeds the maximum datagram size, though, address it via
-        // multiple consecutive datagrams that each cover a disjoint part
-        // of the sync manager's data; the FMMU configuration itself stays
-        // a single, unmodified mapping of the sync manager's full range.
-        fmmu_remaining = fmmu->data_size;
-
-        while (datagram_size + fmmu_remaining > EC_MAX_DATA_SIZE) {
-            size_t chunk = EC_MAX_DATA_SIZE - datagram_size;
-
-            datagram_size += chunk;
-            fmmu_remaining -= chunk;
-
-            ret = ec_domain_add_datagram_pair(domain,
-                    domain->logical_base_address + datagram_offset,
-                    datagram_size, domain->data + datagram_offset,
-                    datagram_used);
-            if (ret < 0)
-                return ret;
-
-            datagram_offset += datagram_size;
-            datagram_size = 0;
-            datagram_count++;
-            datagram_used[EC_DIR_OUTPUT] = 0;
-            datagram_used[EC_DIR_INPUT] = 0;
-            datagram_first_fmmu = fmmu;
-
-            // The remaining part of the sync manager's data is still
-            // covered by the same (unsplit) FMMU, hence the same slave
-            // config/direction, so it has to be counted again for the new
-            // datagram.
-            if (shall_count(fmmu, datagram_first_fmmu)) {
-                datagram_used[fmmu->dir]++;
-            }
-        }
-
-        datagram_size += fmmu_remaining;
-    }
-
-    /* Allocate last datagram pair, if data are left (this is also the case if
-     * the process data fit into a single datagram) */
-    if (datagram_size) {
-        ret = ec_domain_add_datagram_pair(domain,
-                domain->logical_base_address + datagram_offset,
-                datagram_size, domain->data + datagram_offset,
-                datagram_used);
-        if (ret < 0)
+        ret = emplace_datagram(domain, datagram_offset, end);
+        if (ret < 0) {
             return ret;
-        datagram_count++;
+        }
+        datagram_offset = end;
     }
 
     EC_MASTER_INFO(domain->master, "Domain%u: Logical address 0x%08x,"
