@@ -116,6 +116,10 @@
  */
 #define EC_MAX_MASTERS 32
 
+/** Set pcap debugging cache size. (30mb)
+ */
+#define PCAP_SIZE 30000000
+
 /****************************************************************************/
 
 /** EtherCAT master phase.
@@ -287,6 +291,8 @@ struct ec_master {
     unsigned int run_on_cpu;  /**< Bind kernel threads to this cpu. */
     unsigned int sii_caching;  /**< SII caching mode. */
     ec_stats_t stats; /**< Cyclic statistics. */
+    void *pcap_data; /**< pcap debug output memory pointer */
+    void *pcap_curr_data; /**< pcap debug output current memory pointer */
 
     struct task_struct *thread; /**< Master thread. */
 
