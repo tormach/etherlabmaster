@@ -44,6 +44,7 @@
  * These are used in the 'Type' field of the mailbox header.
  */
 enum {
+    EC_MBOX_TYPE_AOE = 0x01,
     EC_MBOX_TYPE_EOE = 0x02,
     EC_MBOX_TYPE_COE = 0x03,
     EC_MBOX_TYPE_FOE = 0x04,
@@ -62,6 +63,14 @@ typedef struct {
 } ec_mbox_data_t;
 
 /****************************************************************************/
+
+/**
+   Mailbox error codes.
+*/
+
+extern const ec_code_msg_t mbox_error_messages[];
+
+/*****************************************************************************/
 
 void     ec_mbox_data_init(ec_mbox_data_t *);
 void     ec_mbox_data_clear(ec_mbox_data_t *);

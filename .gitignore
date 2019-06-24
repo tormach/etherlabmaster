@@ -56,3 +56,4 @@ tool/*_test.log
 tool/*_test.trs
 tool/ethercat
 tool/test-suite.log
+mailbox_gateway/ethercat_mbg

@@ -131,6 +131,13 @@ void ec_slave_mbox_prealloc(
     if (protocols & EC_MBOX_VOE) {
         ec_mbox_data_prealloc(&slave->mbox_voe_data, size);
     }
+
+    // alloc mailbox gateway if slave supports any protocol
+    if (protocols) {
+        ec_mbox_data_prealloc(&slave->mbox_mbg_data, size);
+    } else {
+        ec_mbox_data_clear(&slave->mbox_mbg_data);
+    }
 }
 
 /****************************************************************************/
