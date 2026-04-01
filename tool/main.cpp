@@ -92,6 +92,7 @@ Command::Verbosity verbosity = Command::Normal;
 bool force = false;
 bool emergency = false;
 bool helpRequested = false;
+bool reset = false;
 string outputFile;
 string skin;
 bool json = false;
@@ -170,7 +171,7 @@ void getOptions(int argc, char **argv)
     };
 
     do {
-        c = getopt_long(argc, argv, "m:a:p:d:t:o:s:efjqvh", longOptions,
+        c = getopt_long(argc, argv, "m:a:p:d:t:o:s:efjrqvh", longOptions,
                 NULL);
 
         switch (c) {
@@ -212,6 +213,9 @@ void getOptions(int argc, char **argv)
 
             case 'j':
                 json = true;
+
+            case 'r':
+                reset = true;
                 break;
 
             case 'q':
@@ -349,6 +353,7 @@ int main(int argc, char **argv)
                     cmd->setEmergency(emergency);
                     cmd->setForce(force);
                     cmd->setJson(json);
+                    cmd->setReset(reset);
                     cmd->execute(commandArgs);
                 } catch (InvalidUsageException &e) {
                     cerr << e.what() << endl << endl;
