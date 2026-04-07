@@ -47,7 +47,8 @@
  *
  * Increment this when changing the ioctl interface!
  */
-#define EC_IOCTL_VERSION_MAGIC 38
+// Tormach:  add 100 for our custom changes
+#define EC_IOCTL_VERSION_MAGIC 138
 
 // Command-line tool
 // NOLINTBEGIN(whitespace/line_length)
