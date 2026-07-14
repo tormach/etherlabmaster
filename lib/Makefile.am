@@ -59,7 +59,7 @@ libethercat_la_LDFLAGS = -version-info $(LIBETHERCAT_VERSION_INFO) \
 
 libethercat_la_DEPENDENCIES = libethercat.map
 
-pkgconfig_DATA = libethercat.pc
+#pkgconfig_DATA = libethercat.pc
 
 cmakedir = $(libdir)/cmake/ethercat
 
