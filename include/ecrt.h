@@ -842,7 +842,7 @@ EC_PUBLIC_API ec_domain_t *ecrt_master_create_domain(
  *
  * \return 0 on success, else non-zero.
  */
-int ecrt_master_setup_domain_memory(
+EC_PUBLIC_API int ecrt_master_setup_domain_memory(
         ec_master_t *master /**< EtherCAT master. */
         );
 
