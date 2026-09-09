@@ -143,7 +143,7 @@ int ec_fsm_mbg_success(
  *
  * \return Zero on success, otherwise a positive error code.
  */
-int ec_fsm_mbg_prepare_start(
+static int ec_fsm_mbg_prepare_start(
         ec_fsm_mbg_t *fsm, /**< Finite state machine. */
         ec_datagram_t *datagram /**< Datagram to use. */
         )
@@ -186,7 +186,7 @@ int ec_fsm_mbg_prepare_start(
  *
  * \return 1 on success, otherwise 0 for unknown mailbox type.
  */
-int mbox_type_to_prot(uint8_t mbox_type, uint8_t *mbox_prot)
+static int mbox_type_to_prot(uint8_t mbox_type, uint8_t *mbox_prot)
 {
     switch (mbox_type)
     {

@@ -3841,7 +3841,7 @@ int ecrt_master_sii_caching(ec_master_t *master,
 
 /****************************************************************************/
 
-int ec_master_obj_dict(ec_master_t *master, uint8_t *data, 
+static int ec_master_obj_dict(ec_master_t *master, uint8_t *data,
         size_t *data_size, size_t buff_size)
 {
     uint8_t     sdo_req_cmd;
