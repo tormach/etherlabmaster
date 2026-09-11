@@ -137,7 +137,7 @@ void CommandMaster::showMaster(
             << "  Slaves: " << data.slave_count << endl
             << "  SII caching: ";
 
-        bool first{true};
+        bool first = true;
         if (data.sii_caching & EC_SII_VENDOR) {
             cout << "Vendor";
             first = false;
