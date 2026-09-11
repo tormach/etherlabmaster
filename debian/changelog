@@ -1,3 +1,13 @@
+etherlabmaster (1:1.7~gitabf8e990.1) unstable; urgency=medium
+
+  * Rebase onto latest upstream stable-1.7 branch commit abf8e990
+  * Add minimal Gavin Lambert patches for Tormach
+  * Add minimal custom Tormach patches from 1.5.2
+  * Updates to fix build & run errors & warnings
+  * Add @sittner's Debian packaging for userspace only (no kmods)
+
+ -- John Morris <john@zultron.com>  Fri, 11 Sep 2026 12:57:14 -0500
+
 etherlabmaster (1:1.5.2~gitbd0612d6+gl20190904+mds20210617.5) unstable; urgency=medium
 
   * Rebase onto latest upstream stable-1.5 branch

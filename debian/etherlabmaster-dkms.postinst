@@ -1,9 +1,0 @@
-#!/bin/sh
-set -e
-#DEBHELPER#
-getent group ethercat >/dev/null || groupadd -r ethercat
-if [ "$1" = "configure" ] ; then
-  depmod -a
-  update-ethercat-config
-fi
-exit 0

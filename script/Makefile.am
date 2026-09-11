@@ -61,8 +61,8 @@ uninstall-hook:
 if HAVE_INITD
 initdir = $(sysconfdir)/init.d
 init_SCRIPTS = init.d/ethercat
-sysdir = $(sysconfdir)/sysconfig
-sys_DATA = ethercat
+sysdir = $(sysconfdir)
+sys_DATA = ethercat.conf
 endif
 
 # Any precious variable used inside script_templates should appear here

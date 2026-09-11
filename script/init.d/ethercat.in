@@ -40,7 +40,7 @@
 
 #------------------------------------------------------------------------------
 
-ETHERCATCTL="@sbindir@/ethercatctl -c @sysconfdir@/sysconfig/ethercat"
+ETHERCATCTL="@sbindir@/ethercatctl -c @sysconfdir@/ethercat.conf"
 
 #------------------------------------------------------------------------------
 

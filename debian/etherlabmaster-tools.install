@@ -1,2 +1,5 @@
 usr/bin/*
+usr/sbin/*
+etc/ethercat.conf
 usr/share/bash-completion/completions/ethercat
+debian/extras/* /

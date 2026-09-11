@@ -1,16 +1,13 @@
 Source: etherlabmaster
 Section: misc
 Priority: optional
-Maintainer: Jakub Fišer <jakub.fiser@eryaf.com>
+Maintainer: John Morris <jmorris@tormach.com>
 Build-Depends: debhelper (>= 9),
                dh-autoreconf,
-	       dh-systemd (>= 1.5),
-               dkms,
                gettext,
                autoconf,
                automake,
-               libtool,
-               quilt
+               libtool
 Standards-Version: 2.1.0
 
 Package: libethercat
@@ -18,15 +15,6 @@ Architecture: any
 Multi-Arch: same
 Depends: ${shlibs:Depends}
 Description: IgH EtherCAT master for Linux shared libraries
-
-Package: etherlabmaster-dkms
-Replaces: ethercat, etherlabmaster
-Conflicts: ethercat, etherlabmaster
-Provides: ethercat, etherlabmaster
-Architecture: any
-Depends: ${shlibs:Depends}, dkms, procps, ifupdown
-Recommends:  linux-headers-rt-amd64
-Description: IgH EtherCAT master for Linux
 
 Package: etherlabmaster-tools
 Architecture: any
