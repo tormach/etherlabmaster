@@ -327,16 +327,26 @@ static void pcap_record(
         long reqd = size + sizeof(pcaprec_hdr_t);
         if (unlikely(reqd <= available)) {
             pcaprec_hdr_t *pcaphdr;
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 6, 0)
+            struct timespec64 t;
+#else
             struct timeval t;
+#endif
 
             // update curr data pointer
             device->master->pcap_curr_data = curr_data + reqd;
 
             // fill in pcap frame header info
             pcaphdr = curr_data;
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 6, 0)
+            jiffies_to_timespec64(device->jiffies_poll, &t);
+            pcaphdr->ts_sec   = t.tv_sec;
+            pcaphdr->ts_usec  = t.tv_nsec / 1000;
+#else
             jiffies_to_timeval(device->jiffies_poll, &t);
             pcaphdr->ts_sec   = t.tv_sec;
             pcaphdr->ts_usec  = t.tv_usec;
+#endif
             pcaphdr->incl_len = size;
             pcaphdr->orig_len = size;
             curr_data += sizeof(pcaprec_hdr_t);
