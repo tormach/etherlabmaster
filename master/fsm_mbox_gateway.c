@@ -328,8 +328,8 @@ void ec_fsm_mbg_request(
     // mailbox read check is skipped if a read request is already ongoing
     if (ec_read_mbox_locked(slave)) {
         fsm->state = ec_fsm_mbg_response_data;
-        // the datagram is not used and marked as invalid
-        datagram->state = EC_DATAGRAM_INVALID;
+        // the datagram is not used and marked as unused
+        datagram->state = EC_DATAGRAM_UNUSED;
     } else {
         ec_slave_mbox_prepare_check(slave, datagram); // can not fail.
         fsm->retries = EC_FSM_RETRIES;
@@ -476,8 +476,8 @@ void ec_fsm_mbg_response_data(
     } else {
         // initiate a new mailbox read check if required data is not available
         if (ec_read_mbox_locked(slave)) {
-            // await current read request and mark the datagram as invalid
-            datagram->state = EC_DATAGRAM_INVALID;
+            // await current read request and mark the datagram as unused
+            datagram->state = EC_DATAGRAM_UNUSED;
         } else {
             ec_slave_mbox_prepare_check(slave, datagram); // can not fail.
             fsm->state = ec_fsm_mbg_check;
