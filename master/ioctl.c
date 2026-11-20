@@ -5705,6 +5705,7 @@ static long ec_ioctl_nrt
                 break;
             }
             ret = ec_ioctl_sc_pdo_mode(master, arg, ctx);
+            break;
         case EC_IOCTL_SC_OVERLAPPING_IO:
             if (!ctx->writable) {
                 ret = -EPERM;
