@@ -1,9 +1,11 @@
 #!/usr/bin/make -f
 #
-# Ubuntu Trusty packaging, userspace packages only (no DKMS)
+# Ubuntu Trusty packaging, userspace and kernel module source packages
 #
 
 VERSION ?= $(shell dpkg-parsechangelog --show-field Version | sed 's/.*://')
+MODULE_SOURCE_DIR = debian/tmp/usr/src/etherlabmaster
+DRIVER_KERNEL_VERSION = ([5-9]|[1-9][0-9]+)\.[0-9]+(\.[0-9]+)?
 
 include /usr/share/dpkg/architecture.mk
 
@@ -36,7 +38,8 @@ override_dh_auto_configure:
 override_dh_missing:
 	dh_missing --fail-missing
 
-override_dh_install:
+.PHONY: clean-install-tree
+clean-install-tree:
 #	Clean up and check for omissions
 	rm -rf	debian/tmp/etc/sysconfig \
 		debian/tmp/etc/init.d
@@ -46,7 +49,31 @@ override_dh_install:
 	        debian/tmp/usr/lib/$(DEB_BUILD_GNU_TYPE)/pkgconfig/; \
 	fi
 
-	dh_install --
+override_dh_install-arch: clean-install-tree
+	dh_install -a --
+
+override_dh_install-indep: clean-install-tree
+#	Stage the master and driver sources for manual kernel module builds.
+	mkdir -p $(MODULE_SOURCE_DIR)
+	cp globals.h COPYING COPYING.LESSER $(MODULE_SOURCE_DIR)/
+	cp --parents devices/ecdev.h devices/generic.c \
+	    $(MODULE_SOURCE_DIR)/
+	find devices/igb devices/r8169 -regextype posix-extended -type f \
+	    -regex '.*/[^/]+-$(DRIVER_KERNEL_VERSION)-ethercat\.[ch]' \
+	    -exec cp --parents -t $(MODULE_SOURCE_DIR) {} +
+	find include master tty -type f \
+	    \( -name '*.[ch]' -o -name LICENSE \) \
+	    ! -name '*.mod.c' -exec cp --parents -t $(MODULE_SOURCE_DIR) {} +
+#	Keep EoE disabled for the packaged modules.
+	sed 's%^#define EC_EOE .*%/* #undef EC_EOE */%' config.h \
+	    > $(MODULE_SOURCE_DIR)/config.h
+	set -e; for template in Kbuild.in master/Kbuild.in devices/Kbuild.in \
+	    devices/igb/Kbuild.in devices/r8169/Kbuild.in tty/Kbuild.in; do \
+	    sed -E -f debian/module-kbuild.sed "$$template" \
+	        > "$(MODULE_SOURCE_DIR)/$${template%.in}"; \
+	done
+	install -m 755 debian/build-modules $(MODULE_SOURCE_DIR)/build-modules
+	dh_install -i --
 
 override_dh_installinit:
 	cp script/init.d/ethercat debian/etherlabmaster-tools.ethercat.init

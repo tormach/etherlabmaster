@@ -1,0 +1,27 @@
+Install the headers for the kernel you want to build against.  Linux 5
+or newer is required.  For the running kernel, copy the source tree to
+a writable directory and run the build helper from there.
+
+    cp -r /usr/src/etherlabmaster ./etherlabmaster
+    cd etherlabmaster
+    ./build-modules "/lib/modules/$(uname -r)/build"
+
+The helper builds the master and generic driver.  To build a native
+driver, enable it and specify the version used in its source filenames.
+For example, to build igb from the 5.10 sources, run the following.
+
+    ./build-modules "/lib/modules/$(uname -r)/build" \
+        ENABLE_IGB=1 KERNEL_IGB=5.10
+
+Add ENABLE_GENERIC=0 to build the master and igb only.  Use
+ENABLE_R8169=1 and KERNEL_R8169 to select the r8169 driver.  Choose
+driver sources that match the target kernel.  The build fails if a
+requested driver version is missing.
+
+Kbuild writes the modules into the writable source copy.  The paths
+below are relative to that copy and apply to the modules you enable.
+
+    master/ec_master.ko
+    devices/ec_generic.ko
+    devices/igb/ec_igb.ko
+    devices/r8169/ec_r8169.ko

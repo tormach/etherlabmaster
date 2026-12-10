@@ -6,6 +6,7 @@
 /autoreconf.*
 /debhelper-build-stamp
 /etherlabmaster-dev/
+/etherlabmaster-src/
 /etherlabmaster-tools/
 /files
 /libethercat/

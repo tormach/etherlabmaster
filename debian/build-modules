@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+
+if [ "$#" -eq 0 ]; then
+    echo "Usage: $0 KERNEL_BUILD_DIR [MAKE_OPTION ...]" >&2
+    exit 2
+fi
+
+kernel_dir=$(cd "$1" && pwd -P)
+shift
+cd "$(dirname "$0")"
+
+kernel_release=$(make -s -C "$kernel_dir" M="$PWD" kernelrelease)
+if test "${kernel_release%%.*}" -lt 5; then
+    echo "Linux 5 or newer is required (found $kernel_release)." >&2
+    exit 1
+fi
+
+exec make -C "$kernel_dir" ENABLE_GENERIC=1 "$@" M="$PWD" modules

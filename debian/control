@@ -28,3 +28,10 @@ Provides: ethercat-dev, etherlabmaster-dev
 Architecture: any
 Description: IgH EtherCAT master for Linux (development files)
 
+Package: etherlabmaster-src
+Architecture: all
+Depends: ${misc:Depends}, build-essential
+Description: IgH EtherCAT master kernel module sources
+ Source files and a build helper for compiling the EtherCAT master and
+ the generic, igb and r8169 drivers for Linux 5 or newer.
+
