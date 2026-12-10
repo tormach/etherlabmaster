@@ -1,3 +1,16 @@
+etherlabmaster (1:1.7~+1.up45f231ad.839f91d1) unstable; urgency=medium
+
+  * Rework `ethercatctl start` to verify the master came up
+  * Bump ioctl version magic after source changes
+  * Rework `ethercatctl` to stop by holders and rebind NIC instead of `rmmod`
+  * Remove DKMS packaging and add `etherlabmaster-src`
+  * Fix symbol export map
+  * Fix SYNC0 with negative master/slave app time difference
+  * Set DC time offsets from read time app time
+  * Fix r8169 LED object kernel version
+
+ -- John Morris <john@zultron.com>  Thu, 10 Dec 2026 17:49:03 -0600
+
 etherlabmaster (1:1.7~gitabf8e990.1) unstable; urgency=medium
 
   * Rebase onto latest upstream stable-1.7 branch commit abf8e990
