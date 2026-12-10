@@ -44,7 +44,7 @@ ifeq (@R8169_IN_SUBDIR@,1)
 		r8169_phy_config-@KERNEL_R8169@-ethercat.o
 
 	ifeq (@HAS_R8169_LEDS@,1)
-		ec_r8169-objs += r8169_leds-@KERNEL_IGC@-ethercat.o
+		ec_r8169-objs += r8169_leds-@KERNEL_R8169@-ethercat.o
 	endif
 
 	CFLAGS_r8169_main-@KERNEL_R8169@-ethercat.o = -DREV=$(REV)
