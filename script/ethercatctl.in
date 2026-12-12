@@ -28,7 +28,6 @@
 LSMOD="@kmoddir@/lsmod"
 MODPROBE="@kmoddir@/modprobe"
 RMMOD="@kmoddir@/rmmod"
-MODINFO="@kmoddir@/modinfo"
 IP="@ipcmd@"
 
 ETHERCAT="@bindir@/ethercat"
@@ -55,15 +54,6 @@ fi
 
 #------------------------------------------------------------------------------
 
-std_module_name() {
-    case "${1}" in
-        ccat) echo "ec_bhf" ;; # standard driver has a different name
-        *) echo "${1}" ;;
-    esac
-}
-
-#------------------------------------------------------------------------------
-
 is_mac_address() {
     local x='[0-9a-fA-F]'
     echo "$1" | grep -qE "^($x$x:){5}$x$x\$" -
@@ -86,6 +76,98 @@ parse_mac_address() {
             exit 1
         fi
     fi
+}
+
+#------------------------------------------------------------------------------
+
+# Print the names of the modules holding module $1
+module_holders() {
+    awk -v mod="${1}" '$1 == mod {
+        n = split($4, holders, ",")
+        for (i = 1; i <= n; i++)
+            if (holders[i] != "" && holders[i] != "-")
+                print holders[i]
+    }' /proc/modules
+}
+
+#------------------------------------------------------------------------------
+
+# Print "<bus>:<device>" for each device bound to a driver of module $1
+module_devices() {
+    local entry driver_dir bus dev
+    for entry in /sys/module/"${1}"/drivers/*; do
+        [ -e "${entry}" ] || continue
+        driver_dir=$(readlink -f "${entry}")
+        bus=$(basename "$(dirname "$(dirname "${driver_dir}")")")
+        for dev in "${driver_dir}"/*; do
+            if [ -L "${dev}" ] && [ "${dev##*/}" != module ]; then
+                echo "${bus}:${dev##*/}"
+            fi
+        done
+    done
+}
+
+#------------------------------------------------------------------------------
+
+# Print the name of the network interface with MAC address $1
+netdev_for_mac() {
+    local dev
+    for dev in /sys/class/net/*; do
+        if [ "$(cat "${dev}/address" 2> /dev/null)" = "${1,,}" ]; then
+            echo "${dev##*/}"
+            return 0
+        fi
+    done
+    return 1
+}
+
+#------------------------------------------------------------------------------
+
+# Ask the bus to probe device $1 ("<bus>:<device>") again, so that a
+# matching driver binds to it
+reprobe_device() {
+    echo "${1#*:}" > "/sys/bus/${1%%:*}/drivers_probe"
+}
+
+reprobe_rebound() {
+    local dev
+    for dev in ${REBOUND}; do
+        reprobe_device "${dev}"
+    done
+}
+
+#------------------------------------------------------------------------------
+
+# Move the device behind each MAC address in $2 (comma-separated) from
+# its current driver to the driver of EtherCAT module $1, keeping the
+# standard driver module loaded.  Moved devices are listed in $REBOUND.
+rebind_to_ec() {
+    local ecmodule="$1" mac netdev dev_path devid old_driver bus entry name
+    REBOUND=""
+    for mac in ${2//,/ }; do
+        if [ "${mac,,}" = "ff:ff:ff:ff:ff:ff" ]; then
+            echo "Cannot rebind a device for ${mac}; use a specific MAC" >&2
+            return 1
+        fi
+        if ! netdev=$(netdev_for_mac "${mac}"); then
+            echo "No network interface with MAC address ${mac}" >&2
+            return 1
+        fi
+        dev_path=$(readlink -f "/sys/class/net/${netdev}/device")
+        devid=${dev_path##*/}
+        old_driver=$(readlink -f "${dev_path}/driver")
+        bus=$(basename "$(dirname "$(dirname "${old_driver}")")")
+        entry=$(ls -d "/sys/module/${ecmodule}/drivers/${bus}:"* \
+            2> /dev/null | head -n 1)
+        if [ -z "${entry}" ]; then
+            echo "${ecmodule} has no ${bus} driver" >&2
+            return 1
+        fi
+        name=${entry##*:}
+        echo "${devid}" > "${old_driver}/unbind" || return 1
+        REBOUND="${REBOUND} ${bus}:${devid}"
+        echo "${devid}" > "/sys/bus/${bus}/drivers/${name}/bind" || return 1
+    done
 }
 
 #------------------------------------------------------------------------------
@@ -153,30 +235,25 @@ start)
     # check for modules to replace
     for MODULE in ${DEVICE_MODULES}; do
         ECMODULE=ec_${MODULE}
-        if ! ${MODINFO} "${ECMODULE}" > /dev/null; then
+        if ! ${MODPROBE} ${MODPROBE_FLAGS} --dry-run "${ECMODULE}" \
+            > /dev/null 2>&1; then
             continue # ec_* module not found
         fi
 
-        if [ "${MODULE}" != "generic" ]; then
-            STDMODULE=$(std_module_name "${MODULE}")
-            # unload standard module and check if unloading was successful
-            ${RMMOD} "${STDMODULE}" 2> /dev/null || true
-            if ${LSMOD} | grep "^${STDMODULE//-/_} " > /dev/null; then
-                # could not unload module
-                ${RMMOD} ${LOADED_MODULES}
-                exit 1
-            fi
-        fi
-
         if ! ${MODPROBE} ${MODPROBE_FLAGS} "${ECMODULE}"; then
-            if [ "${MODULE}" != "generic" ]; then
-                ${MODPROBE} ${MODPROBE_FLAGS} "${STDMODULE}" # try to restore
-            fi
             ${RMMOD} ${LOADED_MODULES}
             exit 1
         fi
-
         LOADED_MODULES="${ECMODULE} ${LOADED_MODULES}"
+
+        # move the master's devices to the EtherCAT driver, keeping the
+        # standard module loaded
+        if [ "${MODULE}" != "generic" ] &&
+            ! rebind_to_ec "${ECMODULE}" "${DEVICES},${BACKUPS}"; then
+            ${RMMOD} ${LOADED_MODULES}
+            reprobe_rebound
+            exit 1
+        fi
     done
 
     exit 0
@@ -185,25 +262,28 @@ start)
 #------------------------------------------------------------------------------
 
 stop)
-    # unload EtherCAT device modules
-    for MODULE in ${DEVICE_MODULES} master; do
-        ECMODULE=ec_${MODULE}
-        if ! ${LSMOD} | grep -q "^${ECMODULE//-/_} "; then
-            continue # ec_* module not loaded
-        fi
-        if ! ${RMMOD} "${ECMODULE}"; then
+    # unload the modules holding the master (the EtherCAT device modules),
+    # whichever they are, then the master itself
+    FAILED=0
+    REPROBE=""
+    for HOLDER in $(module_holders ec_master); do
+        REPROBE="${REPROBE} $(module_devices "${HOLDER}")"
+        if ! ${RMMOD} "${HOLDER}"; then
             exit 1
-        fi;
+        fi
     done
+
+    if ${LSMOD} | grep -q "^ec_master "; then
+        if ! ${RMMOD} ec_master; then
+            exit 1
+        fi
+    fi
 
     sleep 1
 
-    # load standard modules again
-    for MODULE in ${DEVICE_MODULES}; do
-        if [ "${MODULE}" == "generic" ]; then
-            continue
-        fi
-        ${MODPROBE} ${MODPROBE_FLAGS} "$(std_module_name "${MODULE}")"
+    # hand devices back to the standard drivers
+    for DEV in ${REPROBE}; do
+        reprobe_device "${DEV}" || FAILED=1
     done
 
     # bring down all updown interfaces
@@ -211,7 +291,7 @@ stop)
         $IP link set dev $interface down
     done
 
-    exit 0
+    exit ${FAILED}
     ;;
 
 #------------------------------------------------------------------------------
