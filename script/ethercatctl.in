@@ -237,6 +237,7 @@ start)
         ECMODULE=ec_${MODULE}
         if ! ${MODPROBE} ${MODPROBE_FLAGS} --dry-run "${ECMODULE}" \
             > /dev/null 2>&1; then
+            echo "WARNING: ${ECMODULE} not found; skipping" >&2
             continue # ec_* module not found
         fi
 
@@ -256,7 +257,18 @@ start)
         fi
     done
 
-    exit 0
+    # check that the masters came up, i.e. found their devices
+    for TRY in $(seq 20); do
+        if $0 -c "${ETHERCAT_CONFIG}" status > /dev/null; then
+            exit 0
+        fi
+        sleep 0.5
+    done
+    echo "ERROR: EtherCAT master did not come up" >&2
+    ${ETHERCAT} master >&2
+    ${RMMOD} ${LOADED_MODULES}
+    reprobe_rebound
+    exit 1
     ;;
 
 #------------------------------------------------------------------------------
