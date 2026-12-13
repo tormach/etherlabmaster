@@ -19,7 +19,7 @@ default:
 	echo "$(VERSION)"
 
 %:
-	dh $@ --with autoreconf
+	dh $@ --with autoreconf --parallel
 
 override_dh_autoreconf:
 	touch ChangeLog
