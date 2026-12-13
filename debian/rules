@@ -11,7 +11,7 @@ include /usr/share/dpkg/architecture.mk
 
 ifeq ($(DEB_HOST_ARCH_OS),linux)
 # Options (unrelated to kernel modules)
-CONFFLAGS += --enable-hrtimer --enable-rtmutex --enable-sii-assign
+CONFFLAGS += --enable-hrtimer --enable-sii-assign
 CONFFLAGS += --disable-kernel --without-systemdsystemunitdir
 endif
 
